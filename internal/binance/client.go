@@ -38,12 +38,12 @@ type budget struct {
 // Client 共用 HTTP Transport，按市场各自维护权重预算与目录缓存。
 // 目录、历史文件与文档缓存都有独立生命周期，互不干扰。
 type Client struct {
-	Settings config.Settings
-	HTTP     *http.Client
-	budgets  map[string]*budget
-	cacheMu  sync.Mutex
-	cache    map[string]*directory
-	archiveMu sync.Mutex
+	Settings    config.Settings
+	HTTP        *http.Client
+	budgets     map[string]*budget
+	cacheMu     sync.Mutex
+	cache       map[string]*directory
+	archiveMu   sync.Mutex
 	archiveJobs map[string]chan struct{}
 }
 
@@ -60,7 +60,7 @@ func New(s config.Settings) *Client {
 	t.MaxIdleConnsPerHost = 16
 	t.Proxy = ProxyFunc(s)
 	c := &Client{Settings: s, HTTP: &http.Client{Transport: t, Timeout: s.HTTPTimeout}, budgets: make(map[string]*budget), cache: make(map[string]*directory), archiveJobs: make(map[string]chan struct{})}
-	for _, market := range model.Markets() {
+	for _, market := range s.ActiveMarkets() {
 		c.budgets[market] = &budget{}
 		c.cache[market] = &directory{}
 	}
@@ -82,10 +82,10 @@ func ProxyFunc(s config.Settings) func(*http.Request) (*url.URL, error) {
 // Close 释放空闲连接。
 func (c *Client) Close() { c.HTTP.CloseIdleConnections() }
 
-// market 返回市场的地址组与权重预算；未知市场返回错误。
+// market 返回市场的地址组与权重预算；未知市场或未启用市场返回错误。
 func (c *Client) market(market string) (config.MarketSettings, *budget, error) {
 	settings, ok := c.Settings.Markets[market]
-	if !ok || !model.ValidMarket(market) {
+	if !ok || !model.ValidMarket(market) || !c.Settings.MarketEnabled(market) {
 		return config.MarketSettings{}, nil, fmt.Errorf("不支持的市场: %s", market)
 	}
 	limit, ok := c.budgets[market]
@@ -97,7 +97,7 @@ func (c *Client) market(market string) (config.MarketSettings, *budget, error) {
 
 // marketDirectory 返回市场对应的目录缓存槽。
 func (c *Client) marketDirectory(market string) (*directory, error) {
-	if !model.ValidMarket(market) {
+	if !model.ValidMarket(market) || !c.Settings.MarketEnabled(market) {
 		return nil, fmt.Errorf("不支持的市场: %s", market)
 	}
 	slot, ok := c.cache[market]

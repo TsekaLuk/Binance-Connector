@@ -46,29 +46,29 @@ type Level [2]string
 
 // Frame 为 SSE 帧；盘口序号与 SSE 回放 ID 属于不同身份空间。
 type Frame struct {
-	Type           string  `json:"type"`
-	State          string  `json:"state,omitempty"`
-	SourceID       string  `json:"sourceId"`
-	Market         string  `json:"market"`
-	Symbol         string  `json:"symbol,omitempty"`
-	InstrumentID   string  `json:"instrumentId,omitempty"`
-	Timestamp      int64   `json:"timestamp,omitempty"`
-	Trades         []Trade `json:"trades,omitempty"`
-	Bar            *Bar    `json:"bar,omitempty"`
-	Quote          *Quote  `json:"quote,omitempty"`
-	Bars           []Bar   `json:"bars"`
-	Period         string  `json:"period,omitempty"`
-	BarAggregation string  `json:"barAggregation,omitempty"`
-	FirstUpdateID  string  `json:"firstUpdateId,omitempty"`
-	LastUpdateID   string  `json:"lastUpdateId,omitempty"`
-	Bids           []Level `json:"bids"`
-	Asks           []Level `json:"asks"`
-	Complete       *bool   `json:"complete,omitempty"`
-	Code           string  `json:"code,omitempty"`
-	Message        string  `json:"message,omitempty"`
-	FromID         string  `json:"fromId,omitempty"`
-	ToID           string  `json:"toId,omitempty"`
-	Funding        *Funding `json:"funding,omitempty"`
+	Type           string        `json:"type"`
+	State          string        `json:"state,omitempty"`
+	SourceID       string        `json:"sourceId"`
+	Market         string        `json:"market"`
+	Symbol         string        `json:"symbol,omitempty"`
+	InstrumentID   string        `json:"instrumentId,omitempty"`
+	Timestamp      int64         `json:"timestamp,omitempty"`
+	Trades         []Trade       `json:"trades,omitempty"`
+	Bar            *Bar          `json:"bar,omitempty"`
+	Quote          *Quote        `json:"quote,omitempty"`
+	Bars           []Bar         `json:"bars"`
+	Period         string        `json:"period,omitempty"`
+	BarAggregation string        `json:"barAggregation,omitempty"`
+	FirstUpdateID  string        `json:"firstUpdateId,omitempty"`
+	LastUpdateID   string        `json:"lastUpdateId,omitempty"`
+	Bids           []Level       `json:"bids"`
+	Asks           []Level       `json:"asks"`
+	Complete       *bool         `json:"complete,omitempty"`
+	Code           string        `json:"code,omitempty"`
+	Message        string        `json:"message,omitempty"`
+	FromID         string        `json:"fromId,omitempty"`
+	ToID           string        `json:"toId,omitempty"`
+	Funding        *Funding      `json:"funding,omitempty"`
 	OpenInterest   *OpenInterest `json:"openInterest,omitempty"`
 }
 
@@ -81,10 +81,10 @@ type Quote struct {
 
 // Funding 是永续资金费率快照；资金费率只属永续市场，现货帧不填充。
 type Funding struct {
-	Rate           string `json:"rate"`
-	MarkPrice      string `json:"markPrice"`
-	NextFundingAt  int64  `json:"nextFundingAt,omitempty"`
-	Timestamp      int64  `json:"timestamp,omitempty"`
+	Rate          string `json:"rate"`
+	MarkPrice     string `json:"markPrice"`
+	NextFundingAt int64  `json:"nextFundingAt,omitempty"`
+	Timestamp     int64  `json:"timestamp,omitempty"`
 }
 
 // OpenInterest 是永续未平仓合约量快照，单位为基础资产。

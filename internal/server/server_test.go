@@ -279,6 +279,53 @@ func TestCORSAllowlistAndPrivateNetwork(t *testing.T) {
 	}
 }
 
+// TestEnabledMarketsSpotOnly 验证 BINANCE_MARKETS=spot 时默认搜索不触碰被封禁的永续上游，且显式永续请求被拒绝。
+func TestEnabledMarketsSpotOnly(t *testing.T) {
+	t.Setenv("BINANCE_MARKETS", "spot")
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v3/exchangeInfo":
+			_, _ = w.Write([]byte(`{"symbols":[{"symbol":"BTCUSDT","status":"TRADING","baseAsset":"BTC","quoteAsset":"USDT","filters":[{"filterType":"PRICE_FILTER","tickSize":"0.01"},{"filterType":"LOT_SIZE","stepSize":"0.00001"}]}]}`))
+		case "/fapi/v1/exchangeInfo":
+			t.Errorf("spot-only 部署不应请求永续目录: %s", r.URL.Path)
+			w.WriteHeader(http.StatusUnavailableForLegalReasons)
+		default:
+			t.Errorf("意外路径: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer up.Close()
+	s := editMarket(apiSettings(t), model.MarketSpot, func(m *config.MarketSettings) { m.REST = up.URL })
+	s = editMarket(s, model.MarketPerp, func(m *config.MarketSettings) { m.REST = up.URL })
+	api := New(binance.New(s), s)
+	defer api.Close()
+
+	health := httptest.NewRecorder()
+	api.ServeHTTP(health, httptest.NewRequest("GET", "/health", nil))
+	if health.Code != 200 || !strings.Contains(health.Body.String(), `"markets":["spot"]`) {
+		t.Fatalf("健康检查应只报告 spot: %d %s", health.Code, health.Body.String())
+	}
+
+	if got := strings.Join(instrumentIDs(searchItems(t, api, `{"sourceId":"binance","keyword":"BTC","limit":10}`)), ","); got != "binance:spot:BTCUSDT" {
+		t.Fatalf("spot-only 搜索结果错误: %s", got)
+	}
+
+	for _, tc := range []struct {
+		method, path, body string
+	}{
+		{"POST", prefix + "/instruments/search", `{"sourceId":"binance","market":"perp","keyword":"BTC","limit":10}`},
+		{"POST", prefix + "/bars", `{"sourceId":"binance","instrument":{"id":"binance:perp:BTCUSDT","symbol":"BTCUSDT"},"period":"1min","limit":5}`},
+		{"GET", prefix + "/sources/binance/probe?market=perp", ""},
+		{"GET", prefix + "/sources/binance/stream?instruments=binance:perp:BTCUSDT&period=1min", ""},
+	} {
+		w := httptest.NewRecorder()
+		api.ServeHTTP(w, httptest.NewRequest(tc.method, tc.path, strings.NewReader(tc.body)))
+		if w.Code != 400 || !strings.Contains(w.Body.String(), `"UNSUPPORTED_CAPABILITY"`) {
+			t.Fatalf("%s %s 应拒绝未启用市场: %d %s", tc.method, tc.path, w.Code, w.Body.String())
+		}
+	}
+}
+
 // TestSSETradeCatchup 验证官方 WS 格式跨 ID 缺口时先 REST 回补再发布后续成交。
 func TestSSETradeCatchup(t *testing.T) {
 	upgrader := websocket.Upgrader{}

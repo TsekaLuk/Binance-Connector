@@ -349,7 +349,10 @@ func TestInstrumentsClassifiesContracts(t *testing.T) {
 
 // TestWeightTables 验证两市场权重分档，避免共用一套导致限频误判。
 func TestWeightTables(t *testing.T) {
-	for _, tc := range []struct{ market string; limit, want int }{
+	for _, tc := range []struct {
+		market      string
+		limit, want int
+	}{
 		{model.MarketSpot, 100, 5}, {model.MarketSpot, 500, 25}, {model.MarketSpot, 1000, 50}, {model.MarketSpot, 5000, 250},
 		{model.MarketPerp, 20, 2}, {model.MarketPerp, 100, 5}, {model.MarketPerp, 500, 10}, {model.MarketPerp, 1000, 20},
 	} {
@@ -357,7 +360,10 @@ func TestWeightTables(t *testing.T) {
 			t.Fatalf("%s depth limit=%d 权重 = %d, want %d", tc.market, tc.limit, got, tc.want)
 		}
 	}
-	for _, tc := range []struct{ market string; limit, want int }{
+	for _, tc := range []struct {
+		market      string
+		limit, want int
+	}{
 		{model.MarketSpot, 500, 2}, {model.MarketSpot, 1500, 2},
 		{model.MarketPerp, 50, 1}, {model.MarketPerp, 100, 2}, {model.MarketPerp, 500, 5}, {model.MarketPerp, 1000, 5}, {model.MarketPerp, 1500, 10},
 	} {

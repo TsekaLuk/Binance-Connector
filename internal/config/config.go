@@ -41,6 +41,7 @@ func (m MarketSettings) Base(endpoint Endpoint) string {
 // Settings 定义 HTTP、上游访问、流缓存及历史文件参数。
 type Settings struct {
 	Address                 string
+	EnabledMarkets          []string
 	Markets                 map[string]MarketSettings
 	CacheDir, APIKey, Proxy string
 	HTTPTimeout             time.Duration
@@ -58,6 +59,26 @@ type Settings struct {
 	MaxBookLevels           int
 	// AllowedOrigins 是 loopback 之外额外放行的浏览器来源；loopback 始终允许。
 	AllowedOrigins []string
+}
+
+// ActiveMarkets 返回当前启用的市场列表；零值配置回退到全部受支持市场。
+func (s Settings) ActiveMarkets() []string {
+	if len(s.EnabledMarkets) == 0 {
+		return model.Markets()
+	}
+	out := make([]string, len(s.EnabledMarkets))
+	copy(out, s.EnabledMarkets)
+	return out
+}
+
+// MarketEnabled 判断指定市场在当前部署中是否启用。
+func (s Settings) MarketEnabled(market string) bool {
+	for _, item := range s.ActiveMarkets() {
+		if item == market {
+			return true
+		}
+	}
+	return false
 }
 
 // ProxyOff 表示显式直连；BINANCE_PROXY 设为该值时忽略默认代理。
@@ -91,6 +112,11 @@ func Load() (Settings, error) {
 		return s, err
 	}
 	s.AllowedOrigins = origins
+	enabledMarkets, err := parseMarkets("BINANCE_MARKETS")
+	if err != nil {
+		return s, err
+	}
+	s.EnabledMarkets = enabledMarkets
 	for _, item := range []struct {
 		key      string
 		dst      *time.Duration
@@ -129,8 +155,8 @@ func Load() (Settings, error) {
 		*item.dst = value
 	}
 	for _, item := range []struct {
-		key     string
-		market  string
+		key      string
+		market   string
 		fallback int
 	}{
 		{"BINANCE_WEIGHT_PER_MINUTE", model.MarketSpot, 1200},
@@ -144,7 +170,7 @@ func Load() (Settings, error) {
 		settings.WeightPerMinute = value
 		s.Markets[item.market] = settings
 	}
-	for _, market := range model.Markets() {
+	for _, market := range s.ActiveMarkets() {
 		settings, ok := s.Markets[market]
 		if !ok {
 			return s, fmt.Errorf("缺少 %s 市场配置", market)
@@ -196,6 +222,34 @@ func parseOrigins(key string) ([]string, error) {
 		origins = append(origins, strings.ToLower(u.Scheme+"://"+u.Host))
 	}
 	return origins, nil
+}
+
+// parseMarkets 解析逗号分隔的启用市场列表；未设置时启用全部受支持市场。
+func parseMarkets(key string) ([]string, error) {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return model.Markets(), nil
+	}
+	var markets []string
+	seen := make(map[string]struct{})
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.ToLower(strings.TrimSpace(item))
+		if item == "" {
+			continue
+		}
+		if !model.ValidMarket(item) {
+			return nil, fmt.Errorf("%s 包含未知市场 %q，支持: %s", key, item, strings.Join(model.Markets(), ","))
+		}
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		markets = append(markets, item)
+	}
+	if len(markets) == 0 {
+		return nil, fmt.Errorf("%s 至少需要启用一个市场", key)
+	}
+	return markets, nil
 }
 
 // text 返回显式环境值或默认值。

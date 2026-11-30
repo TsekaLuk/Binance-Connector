@@ -123,7 +123,7 @@ func tailBars(bars []model.Bar, n int) []model.Bar {
 
 // liveQuotes 订阅日线实时流并投影成报价帧；现货与永续各自一条订阅。
 func (s *Server) liveQuotes(w http.ResponseWriter, r *http.Request) {
-	instruments, ok := queryInstruments(w, r)
+	instruments, ok := s.queryInstruments(w, r)
 	if !ok {
 		return
 	}
