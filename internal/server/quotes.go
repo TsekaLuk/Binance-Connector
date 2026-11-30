@@ -56,7 +56,7 @@ func (p *quoteProjection) mapEntry(entry stream.Entry) (stream.Entry, bool) {
 		for _, bar := range frame.Bars {
 			p.upsert(frame.InstrumentID, bar)
 		}
-	case "forming", "closed":
+	case "bar", "forming", "closed":
 		if frame.Bar == nil {
 			return entry, false
 		}
