@@ -47,6 +47,7 @@ func (m MarketSettings) Base(endpoint Endpoint) string {
 // Connect/Header/Sync 是传输层快速失败守卫，SSE/WS 各自有独立的流超时。
 // 不再提供“每次尝试总超时”，避免重试与超时相乘。
 type Settings struct {
+	EnabledMarkets   []string
 	Address          string
 	Markets          map[string]MarketSettings
 	CacheDir, APIKey string
@@ -182,7 +183,12 @@ func Load() (Settings, error) {
 		settings.WeightPerMinute = value
 		s.Markets[item.market] = settings
 	}
-	for _, market := range model.Markets() {
+	enabled, err := parseMarkets("BINANCE_MARKETS")
+	if err != nil {
+		return s, err
+	}
+	s.EnabledMarkets = enabled
+	for _, market := range s.ActiveMarkets() {
 		settings, ok := s.Markets[market]
 		if !ok {
 			return s, fmt.Errorf("缺少 %s 市场配置", market)
@@ -245,3 +251,53 @@ func explicitEnv(key, fallback string) string {
 	}
 	return fallback
 }
+
+// ActiveMarkets 返回当前启用的市场列表；零值配置回退到全部受支持市场。
+func (s Settings) ActiveMarkets() []string {
+	if len(s.EnabledMarkets) == 0 {
+		return model.Markets()
+	}
+	out := make([]string, len(s.EnabledMarkets))
+	copy(out, s.EnabledMarkets)
+	return out
+}
+
+// MarketEnabled 判断指定市场在当前部署中是否启用。
+func (s Settings) MarketEnabled(market string) bool {
+	for _, item := range s.ActiveMarkets() {
+		if item == market {
+			return true
+		}
+	}
+	return false
+}
+
+// parseMarkets 仅允许部署配置声明的现货与永续市场。
+func parseMarkets(key string) ([]string, error) {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return model.Markets(), nil
+	}
+	var markets []string
+	seen := make(map[string]struct{})
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.ToLower(strings.TrimSpace(item))
+		if item == "" {
+			continue
+		}
+		if !model.ValidMarket(item) {
+			return nil, fmt.Errorf("%s 包含未知市场 %q，支持: %s", key, item, strings.Join(model.Markets(), ","))
+		}
+		if _, ok := seen[item]; ok {
+			continue
+		}
+		seen[item] = struct{}{}
+		markets = append(markets, item)
+	}
+	if len(markets) == 0 {
+		return nil, fmt.Errorf("%s 至少需要启用一个市场", key)
+	}
+	return markets, nil
+}
+
+// text 返回显式环境值或默认值。

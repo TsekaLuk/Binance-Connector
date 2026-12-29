@@ -61,7 +61,7 @@ func New(c MarketData, s config.Settings) *Server {
 	server := &Server{Client: c, Hub: stream.NewHub(s, c.Run), Settings: s}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /health", func(w http.ResponseWriter, r *http.Request) {
-		success(w, map[string]any{"status": "ok", "sourceId": model.SourceID, "markets": model.Markets()})
+		success(w, map[string]any{"status": "ok", "sourceId": model.SourceID, "markets": s.ActiveMarkets()})
 	})
 	mux.HandleFunc("GET "+prefix+"/sources/binance/probe", server.probe)
 	mux.HandleFunc("POST "+prefix+"/instruments/search", server.search)
@@ -372,7 +372,7 @@ func protocolFootprintData(series model.FootprintSeries) protocol.FootprintData 
 
 // probe 报告真实 REST 探测结果，不把本机启动等同于上游可用。
 func (s *Server) probe(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -412,7 +412,7 @@ func (s *Server) search(w http.ResponseWriter, r *http.Request) {
 		allowed[instrumentType] = struct{}{}
 	}
 	keyword := strings.ToUpper(strings.TrimSpace(body.Keyword))
-	markets := model.Markets()
+	markets := s.Settings.ActiveMarkets()
 	matches := make([]protocol.InstrumentDescriptor, 0, body.Limit*len(markets))
 	for _, market := range markets {
 		items, err := s.Client.Instruments(r.Context(), market)
@@ -559,12 +559,12 @@ func (s *Server) trades(w http.ResponseWriter, r *http.Request) {
 }
 
 // queryMarket 解析单品种端点上的市场参数；缺省为现货，未知市场直接拒绝。
-func queryMarket(w http.ResponseWriter, r *http.Request) (string, bool) {
+func (s *Server) queryMarket(w http.ResponseWriter, r *http.Request) (string, bool) {
 	market := r.URL.Query().Get("market")
 	if market == "" {
-		return model.MarketSpot, true
+		market = model.MarketSpot
 	}
-	if !model.ValidMarket(market) {
+	if !s.Settings.MarketEnabled(market) {
 		failure(w, protocol.InvalidRequest, "未知市场: "+market)
 		return "", false
 	}
@@ -668,7 +668,7 @@ func queryInstruments(w http.ResponseWriter, r *http.Request) ([]marketSymbol, b
 
 // depth 返回已知档位的直接 REST 基线，而不是常驻缓存的旧快照。
 func (s *Server) depth(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -717,7 +717,7 @@ func (s *Server) liveBars(w http.ResponseWriter, r *http.Request) {
 
 // liveTrades 为 raw 和 aggregated 创建隔离的订阅及回放空间。
 func (s *Server) liveTrades(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -738,7 +738,7 @@ func (s *Server) liveTrades(w http.ResponseWriter, r *http.Request) {
 
 // liveDepth 订阅经过本地连续性校验的盘口快照与绝对量增量。
 func (s *Server) liveDepth(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -1030,7 +1030,7 @@ func stampFrame(data []byte, seq int64) []byte {
 
 // archive 流式返回日聚合成交，只有终止 end.complete=true 表示完整读取成功。
 func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -1087,7 +1087,7 @@ func (s *Server) archive(w http.ResponseWriter, r *http.Request) {
 
 // funding 返回永续资金费率历史；现货没有等价概念，明确拒绝而不是返回空数组。
 func (s *Server) funding(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}
@@ -1123,7 +1123,7 @@ func (s *Server) funding(w http.ResponseWriter, r *http.Request) {
 
 // openInterest 返回永续未平仓量快照，单位为基础资产。
 func (s *Server) openInterest(w http.ResponseWriter, r *http.Request) {
-	market, ok := queryMarket(w, r)
+	market, ok := s.queryMarket(w, r)
 	if !ok {
 		return
 	}

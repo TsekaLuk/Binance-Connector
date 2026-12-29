@@ -69,7 +69,7 @@ func New(s config.Settings, store limit.Store) *Client {
 		cancelRoot:  cancelRoot,
 		archiveJobs: make(map[string]chan struct{}),
 	}
-	for _, market := range model.Markets() {
+	for _, market := range c.Settings.ActiveMarkets() {
 		c.catalogs[market] = &catalogState{}
 	}
 	return c
@@ -87,7 +87,7 @@ func (c *Client) Close() {
 // market 返回市场的地址组；未知市场是调用方错误。
 func (c *Client) market(market string) (config.MarketSettings, error) {
 	settings, ok := c.Settings.Markets[market]
-	if !ok || !model.ValidMarket(market) {
+	if !ok || !c.Settings.MarketEnabled(market) {
 		return config.MarketSettings{}, protocol.Newf(protocol.InvalidRequest, "不支持的市场: %s", market)
 	}
 	return settings, nil

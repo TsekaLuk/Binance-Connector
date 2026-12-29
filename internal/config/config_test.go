@@ -51,3 +51,30 @@ func TestLimitStatePath(t *testing.T) {
 		t.Fatalf("显式路径应被采用: %q %v", s.LimitState, err)
 	}
 }
+
+// TestEnabledMarkets 验证默认及受限市场配置。
+func TestEnabledMarkets(t *testing.T) {
+	s, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.ActiveMarkets()) != 2 || s.ActiveMarkets()[0] != "spot" || s.ActiveMarkets()[1] != "perp" {
+		t.Fatalf("默认启用市场错误: %v", s.ActiveMarkets())
+	}
+
+	t.Setenv("BINANCE_MARKETS", " Spot , spot ")
+	s, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.ActiveMarkets()) != 1 || s.ActiveMarkets()[0] != "spot" || !s.MarketEnabled("spot") || s.MarketEnabled("perp") {
+		t.Fatalf("单市场过滤结果错误: %v", s.ActiveMarkets())
+	}
+
+	for _, invalid := range []string{"usdm", " , "} {
+		t.Setenv("BINANCE_MARKETS", invalid)
+		if _, err := Load(); err == nil {
+			t.Fatalf("非法 BINANCE_MARKETS=%q 应被拒绝", invalid)
+		}
+	}
+}

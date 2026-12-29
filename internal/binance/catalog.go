@@ -40,7 +40,7 @@ type catalogState struct {
 // 只触发一次；刷新使用独立预算与客户端生命周期 context，请求路径只读快照。
 func (c *Client) StartCatalogRefresh() {
 	c.catalogOnce.Do(func() {
-		for _, market := range model.Markets() {
+		for _, market := range c.Settings.ActiveMarkets() {
 			state, err := c.catalogState(market)
 			if err != nil {
 				slog.Error("品种目录初始化失败", "market", market, "error", err)
